@@ -1,1 +1,144 @@
-https://colab.research.google.com/drive/1t1QbxlBTu4PzYJuZ1_lK37Mh8Gd0inUT?usp=sharing
+# =========================
+# KNN Classification Assignment
+# =========================
+
+# Step 1: Import Libraries
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import confusion_matrix, classification_report, roc_curve, auc, accuracy_score
+
+# =========================
+# Step 2: Load Dataset from GitHub
+# =========================
+url = "https://raw.githubusercontent.com/rajadhikary411/knn_project/main/dataset.csv"
+df = pd.read_csv(url)
+print("Dataset Loaded Successfully!")
+df.head()
+
+# =========================
+# Step 3: Preprocessing
+# =========================
+
+# Check missing values
+print("\nMissing Values:\n", df.isnull().sum())
+
+# Fill missing numerical values with mean
+df.fillna(df.mean(), inplace=True)
+
+# Encode categorical columns (sex, cp, fbs, restecg, exang, slope, thal)
+categorical_cols = ['sex','cp','fbs','restecg','exang','slope','thal']
+for col in categorical_cols:
+    df[col] = LabelEncoder().fit_transform(df[col])
+
+# Features & Target
+X = df.drop('target', axis=1)
+y = df['target']
+
+# Train/Test Split
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# Feature Scaling
+scaler = StandardScaler()
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+# =========================
+# Step 4: KNN Model Training + Hyperparameter Tuning
+# =========================
+knn = KNeighborsClassifier()
+
+param_grid = {
+    'n_neighbors': list(range(1, 21)),
+    'weights': ['uniform', 'distance'],
+    'metric': ['euclidean', 'manhattan', 'minkowski']
+}
+
+grid = GridSearchCV(knn, param_grid, cv=5, scoring='accuracy')
+grid.fit(X_train, y_train)
+
+best_knn = grid.best_estimator_
+print("\nBest KNN Parameters:", grid.best_params_)
+
+# =========================
+# Step 5: Evaluation
+# =========================
+y_pred = best_knn.predict(X_test)
+
+# Accuracy
+print("\nTest Accuracy:", accuracy_score(y_test, y_pred))
+
+# Classification Report
+print("\nClassification Report:\n", classification_report(y_test, y_pred))
+
+# Confusion Matrix
+cm = confusion_matrix(y_test, y_pred)
+plt.figure(figsize=(6,5))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
+plt.title("Confusion Matrix")
+plt.ylabel("Actual")
+plt.xlabel("Predicted")
+plt.show()
+
+# ROC Curve (for binary classification)
+y_prob = best_knn.predict_proba(X_test)[:,1]
+fpr, tpr, thresholds = roc_curve(y_test, y_prob)
+roc_auc = auc(fpr, tpr)
+
+plt.figure()
+plt.plot(fpr, tpr, label=f'AUC = {roc_auc:.2f}', color='red')
+plt.plot([0,1],[0,1],'k--')
+plt.xlabel('False Positive Rate')
+plt.ylabel('True Positive Rate')
+plt.title('ROC Curve')
+plt.legend()
+plt.show()
+
+# =========================
+# Step 6: Elbow Method (Error Rate vs K)
+# =========================
+error_rate = []
+
+for k in range(1,21):
+    knn = KNeighborsClassifier(n_neighbors=k)
+    knn.fit(X_train, y_train)
+    pred_k = knn.predict(X_test)
+    error_rate.append(np.mean(pred_k != y_test))
+
+plt.figure(figsize=(8,5))
+plt.plot(range(1,21), error_rate, marker='o', linestyle='--', color='blue')
+plt.title("Error Rate vs K Value")
+plt.xlabel("K")
+plt.ylabel("Error Rate")
+plt.show()
+
+# =========================
+# Step 7: 2D Decision Boundary (Optional, only first 2 features)
+# =========================
+from matplotlib.colors import ListedColormap
+
+if X_train.shape[1] >= 2:
+    X_plot = X_train[:, :2]
+    y_plot = y_train.values
+
+    h = 0.02
+    x_min, x_max = X_plot[:, 0].min() - 1, X_plot[:, 0].max() + 1
+    y_min, y_max = X_plot[:, 1].min() - 1, X_plot[:, 1].max() + 1
+    xx, yy = np.meshgrid(np.arange(x_min, x_max, h),
+                         np.arange(y_min, y_max, h))
+
+    Z = best_knn.predict(np.c_[xx.ravel(), yy.ravel()])
+    Z = Z.reshape(xx.shape)
+
+    plt.figure(figsize=(8,6))
+    plt.contourf(xx, yy, Z, alpha=0.4, cmap=ListedColormap(('red','green')))
+    plt.scatter(X_plot[:,0], X_plot[:,1], c=y_plot, s=20, edgecolor='k')
+    plt.title("2D Decision Boundary (First 2 Features)")
+    plt.show()
